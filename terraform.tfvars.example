@@ -1,0 +1,973 @@
+################################################################################
+# Provider Authentication
+# Copy this file to terraform.tfvars and fill in your values
+# NEVER commit terraform.tfvars to version control
+################################################################################
+
+cloudflare_api_token  = "your-cloudflare-api-token"
+cloudflare_account_id = "your-cloudflare-account-id"
+azure_subscription_id = "your-azure-subscription-id"
+azure_tenant_id       = "your-azure-tenant-id"
+
+################################################################################
+# Environment Configuration
+################################################################################
+
+environment    = "dev"
+project_name   = "multi-vendor"
+azure_location = "eastus2"
+
+# Split delegation is configured at the REGISTRAR level, not within zones
+# This enables syncing DNS records to Azure DNS for dual-primary DNS
+enable_split_delegation = true
+
+# Advanced Certificates require:
+# 1. Advanced Certificate Manager add-on (paid feature)
+# 2. API token with SSL and Certificates Write permission
+enable_advanced_certificates = true
+
+# SSL for SaaS enables multi-CDN architecture with ATM steering
+# Custom hostnames allow Cloudflare to accept traffic for DNS-only hostnames
+enable_ssl_for_saas = true
+
+tags = {
+  Owner       = "Platform-Team"
+  CostCenter  = "Infrastructure"
+  Application = "CDN-Migration"
+}
+
+################################################################################
+# DNS Zones Configuration
+################################################################################
+
+zones = {
+  "primary" = {
+    domain             = "aperauch.dev"
+    cloudflare_enabled = true
+    azure_dns_enabled  = true
+  }
+  "secondary" = {
+    domain             = "qa.aperauch.dev"
+    cloudflare_enabled = true
+    azure_dns_enabled  = true
+  }
+}
+
+################################################################################
+# DNS Records Configuration
+# Architecture: Public DNS → ATM → Cloudflare (primary) / AFD (failover) → Origin
+# Origin IP: 3.146.65.145
+################################################################################
+
+dns_records = {
+  # ==========================================================================
+  # PRIMARY ZONE: aperauch.dev
+  # ==========================================================================
+  
+  # AFD origin record (DNS-only, for Azure Front Door backend)
+  "afd-origin-primary" = {
+    zone_key = "primary"
+    name     = "afd-origin"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = false
+  }
+  
+  # SSL for SaaS Fallback Origin (proxied, required for custom hostname verification)
+  "fallback-primary" = {
+    zone_key = "primary"
+    name     = "fallback"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = true
+  }
+  
+  # Cloudflare CDN entry points (proxied, ATM primary targets)
+  "cf-www-primary" = {
+    zone_key = "primary"
+    name     = "cf-www"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = true
+  }
+  "cf-apex-primary" = {
+    zone_key = "primary"
+    name     = "cf-apex"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = true
+  }
+  "cf-api-primary" = {
+    zone_key = "primary"
+    name     = "cf-api"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = true
+  }
+  
+  # Public DNS records (DNS-only CNAME to Traffic Manager for ATM steering)
+  # ATM steers between Cloudflare CDN (cf-*) and Azure Front Door
+  "www-primary" = {
+    zone_key = "primary"
+    name     = "www"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-www.trafficmanager.net"
+    ttl      = 300
+    proxied  = false
+  }
+  "apex-primary" = {
+    zone_key = "primary"
+    name     = "@"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-apex.trafficmanager.net"
+    ttl      = 300
+    proxied  = false
+  }
+  "api-primary" = {
+    zone_key = "primary"
+    name     = "api"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-api.trafficmanager.net"
+    ttl      = 300
+    proxied  = false
+  }
+  
+  # AFD custom domain validation TXT records
+  "afd-validation-www-primary" = {
+    zone_key = "primary"
+    name     = "_dnsauth.www"
+    type     = "TXT"
+    content  = "_mkzg9dqnmj9vsmavko2df57ivpcdfrp"
+    ttl      = 300
+    proxied  = false
+  }
+  "afd-validation-apex-primary" = {
+    zone_key = "primary"
+    name     = "_dnsauth"
+    type     = "TXT"
+    content  = "_yq3uf89hf62gofskisoc8vkfdovp8ho"
+    ttl      = 300
+    proxied  = false
+  }
+  "afd-validation-api-primary" = {
+    zone_key = "primary"
+    name     = "_dnsauth.api"
+    type     = "TXT"
+    content  = "_7fnde2rfguaxgwv4cr0hr9nj8psx9w0"
+    ttl      = 300
+    proxied  = false
+  }
+  
+  # ==========================================================================
+  # SECONDARY ZONE: qa.aperauch.dev
+  # ==========================================================================
+  
+  # AFD origin record (DNS-only, for Azure Front Door backend)
+  "afd-origin-secondary" = {
+    zone_key = "secondary"
+    name     = "afd-origin"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 300
+    proxied  = false
+  }
+  
+  # SSL for SaaS Fallback Origin (proxied, required for custom hostname verification)
+  "fallback-secondary" = {
+    zone_key = "secondary"
+    name     = "fallback"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 300
+    proxied  = true
+  }
+  
+  # Cloudflare CDN entry points (proxied, ATM primary targets)
+  "cf-www-secondary" = {
+    zone_key = "secondary"
+    name     = "cf-www"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = true
+  }
+  "cf-apex-secondary" = {
+    zone_key = "secondary"
+    name     = "cf-apex"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = true
+  }
+  "cf-api-secondary" = {
+    zone_key = "secondary"
+    name     = "cf-api"
+    type     = "A"
+    content  = "3.146.65.145"
+    ttl      = 60
+    proxied  = true
+  }
+  
+  # Public DNS records (DNS-only CNAME to Traffic Manager for ATM steering)
+  "www-secondary" = {
+    zone_key = "secondary"
+    name     = "www"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-qa-www.trafficmanager.net"
+    ttl      = 60
+    proxied  = false
+  }
+  "apex-secondary" = {
+    zone_key = "secondary"
+    name     = "@"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-qa-apex.trafficmanager.net"
+    ttl      = 60
+    proxied  = false
+  }
+  "api-secondary" = {
+    zone_key = "secondary"
+    name     = "api"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-qa-api.trafficmanager.net"
+    ttl      = 60
+    proxied  = false
+  }
+  
+  # AFD custom domain validation TXT records for secondary zone
+  "afd-validation-www-secondary" = {
+    zone_key = "secondary"
+    name     = "_dnsauth.www"
+    type     = "TXT"
+    content  = "_30mzjewhpbimmernn5n7eydhgj0cikc"
+    ttl      = 300
+    proxied  = false
+  }
+  "afd-validation-apex-secondary" = {
+    zone_key = "secondary"
+    name     = "_dnsauth"
+    type     = "TXT"
+    content  = "_xpe2tt2kmzithdeqtt591ixjkgla65c"
+    ttl      = 300
+    proxied  = false
+  }
+  "afd-validation-api-secondary" = {
+    zone_key = "secondary"
+    name     = "_dnsauth.api"
+    type     = "TXT"
+    content  = "_d3diu747jq191s3pn12b3c5fvqezm8t"
+    ttl      = 300
+    proxied  = false
+  }
+  
+  # ==========================================================================
+  # DCV Delegation for Custom Hostname Certificate Validation
+  # Enables automated cert issuance/renewal for SSL for SaaS hostnames
+  # ==========================================================================
+  
+  # Primary zone DCV delegation
+  "dcv-www-primary" = {
+    zone_key = "primary"
+    name     = "_acme-challenge.www"
+    type     = "CNAME"
+    content  = "www.aperauch.dev.522d031f3ab8108a.dcv.cloudflare.com"
+    ttl      = 300
+    proxied  = false
+  }
+  "dcv-api-primary" = {
+    zone_key = "primary"
+    name     = "_acme-challenge.api"
+    type     = "CNAME"
+    content  = "api.aperauch.dev.522d031f3ab8108a.dcv.cloudflare.com"
+    ttl      = 300
+    proxied  = false
+  }
+  
+  # Secondary zone DCV delegation
+  "dcv-www-secondary" = {
+    zone_key = "secondary"
+    name     = "_acme-challenge.www"
+    type     = "CNAME"
+    content  = "www.qa.aperauch.dev.522d031f3ab8108a.dcv.cloudflare.com"
+    ttl      = 300
+    proxied  = false
+  }
+  "dcv-api-secondary" = {
+    zone_key = "secondary"
+    name     = "_acme-challenge.api"
+    type     = "CNAME"
+    content  = "api.qa.aperauch.dev.522d031f3ab8108a.dcv.cloudflare.com"
+    ttl      = 300
+    proxied  = false
+  }
+}
+
+################################################################################
+# Azure DNS Records Configuration (for DNS failover - points to AFD)
+# These records are used when Azure DNS serves as backup authoritative DNS
+################################################################################
+
+azure_dns_records = {
+  # ==========================================================================
+  # PRIMARY ZONE: aperauch.dev (Azure DNS → AFD)
+  # ==========================================================================
+  
+  # Public DNS records pointing to AFD endpoints
+  "www-primary" = {
+    zone_key = "primary"
+    name     = "www"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-www.azurefd.net"
+    ttl      = 60
+  }
+  "apex-primary" = {
+    zone_key = "primary"
+    name     = "@"
+    type     = "A"
+    content  = "3.146.65.145"  # AFD doesn't support apex CNAME, use A record
+    ttl      = 300
+  }
+  "api-primary" = {
+    zone_key = "primary"
+    name     = "api"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-api.azurefd.net"
+    ttl      = 60
+  }
+  
+  # ==========================================================================
+  # SECONDARY ZONE: qa.aperauch.dev (Azure DNS → AFD)
+  # ==========================================================================
+  
+  # Public DNS records pointing to AFD endpoints
+  "www-secondary" = {
+    zone_key = "secondary"
+    name     = "www"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-qa-www.azurefd.net"
+    ttl      = 300
+  }
+  "apex-secondary" = {
+    zone_key = "secondary"
+    name     = "@"
+    type     = "A"
+    content  = "3.146.65.145"  # AFD doesn't support apex CNAME, use A record
+    ttl      = 300
+  }
+  "api-secondary" = {
+    zone_key = "secondary"
+    name     = "api"
+    type     = "CNAME"
+    content  = "multi-vendor-dev-qa-api.azurefd.net"
+    ttl      = 300
+  }
+}
+
+################################################################################
+# Azure Traffic Manager Configuration
+################################################################################
+
+traffic_manager_enabled = true
+
+traffic_manager_profiles = {
+  # Primary zone profiles
+  "www" = {
+    routing_method              = "Priority"
+    dns_ttl                     = 60
+    monitor_protocol            = "HTTPS"
+    monitor_port                = 443
+    monitor_path                = "/health"
+    monitor_interval_in_seconds = 30
+    monitor_timeout_in_seconds  = 10
+    monitor_tolerated_failures  = 3
+    traffic_view_enabled        = true
+  }
+  "apex" = {
+    routing_method              = "Priority"
+    dns_ttl                     = 60
+    monitor_protocol            = "HTTPS"
+    monitor_port                = 443
+    monitor_path                = "/health"
+    monitor_interval_in_seconds = 30
+    monitor_timeout_in_seconds  = 10
+    monitor_tolerated_failures  = 3
+    traffic_view_enabled        = true
+  }
+  "api" = {
+    routing_method              = "Priority"
+    dns_ttl                     = 60
+    monitor_protocol            = "HTTPS"
+    monitor_port                = 443
+    monitor_path                = "/health"
+    monitor_interval_in_seconds = 30
+    monitor_timeout_in_seconds  = 10
+    monitor_tolerated_failures  = 3
+    traffic_view_enabled        = true
+  }
+  # Secondary zone (qa) profiles
+  "qa-www" = {
+    routing_method              = "Priority"
+    dns_ttl                     = 60
+    monitor_protocol            = "HTTPS"
+    monitor_port                = 443
+    monitor_path                = "/health"
+    monitor_interval_in_seconds = 30
+    monitor_timeout_in_seconds  = 10
+    monitor_tolerated_failures  = 3
+    traffic_view_enabled        = true
+  }
+  "qa-apex" = {
+    routing_method              = "Priority"
+    dns_ttl                     = 60
+    monitor_protocol            = "HTTPS"
+    monitor_port                = 443
+    monitor_path                = "/health"
+    monitor_interval_in_seconds = 30
+    monitor_timeout_in_seconds  = 10
+    monitor_tolerated_failures  = 3
+    traffic_view_enabled        = true
+  }
+  "qa-api" = {
+    routing_method              = "Priority"
+    dns_ttl                     = 60
+    monitor_protocol            = "HTTPS"
+    monitor_port                = 443
+    monitor_path                = "/health"
+    monitor_interval_in_seconds = 30
+    monitor_timeout_in_seconds  = 10
+    monitor_tolerated_failures  = 3
+    traffic_view_enabled        = true
+  }
+}
+
+traffic_manager_endpoints = {
+  # ==========================================================================
+  # PRIMARY ZONE ENDPOINTS: aperauch.dev
+  # ==========================================================================
+  
+  # www.aperauch.dev endpoints
+  "www-cloudflare" = {
+    profile_key       = "www"
+    type              = "external"
+    target            = "cf-www.aperauch.dev"
+    priority          = 1
+    endpoint_location = "eastus"
+    custom_headers    = { "X-ATM-Endpoint" = "cloudflare" }
+  }
+  "www-afd" = {
+    profile_key       = "www"
+    type              = "external"
+    target            = "multi-vendor-dev-www.azurefd.net"
+    priority          = 2
+    endpoint_location = "eastus"
+    custom_headers    = { host = "www.aperauch.dev", "X-ATM-Endpoint" = "afd" }
+  }
+  
+  # aperauch.dev (apex) endpoints
+  "apex-cloudflare" = {
+    profile_key       = "apex"
+    type              = "external"
+    target            = "cf-apex.aperauch.dev"
+    priority          = 1
+    endpoint_location = "eastus"
+    custom_headers    = { "X-ATM-Endpoint" = "cloudflare" }
+  }
+  "apex-afd" = {
+    profile_key       = "apex"
+    type              = "external"
+    target            = "multi-vendor-dev-apex.azurefd.net"
+    priority          = 2
+    endpoint_location = "eastus"
+    custom_headers    = { host = "aperauch.dev", "X-ATM-Endpoint" = "afd" }
+  }
+  
+  # api.aperauch.dev endpoints
+  "api-cloudflare" = {
+    profile_key       = "api"
+    type              = "external"
+    target            = "cf-api.aperauch.dev"
+    priority          = 1
+    endpoint_location = "eastus"
+    custom_headers    = { "X-ATM-Endpoint" = "cloudflare" }
+  }
+  "api-afd" = {
+    profile_key       = "api"
+    type              = "external"
+    target            = "multi-vendor-dev-api.azurefd.net"
+    priority          = 2
+    endpoint_location = "eastus"
+    custom_headers    = { host = "api.aperauch.dev", "X-ATM-Endpoint" = "afd" }
+  }
+  
+  # ==========================================================================
+  # SECONDARY ZONE ENDPOINTS: qa.aperauch.dev
+  # ==========================================================================
+  
+  # www.qa.aperauch.dev endpoints
+  "qa-www-cloudflare" = {
+    profile_key       = "qa-www"
+    type              = "external"
+    target            = "cf-www.qa.aperauch.dev"
+    priority          = 1
+    endpoint_location = "eastus"
+    custom_headers    = { "X-ATM-Endpoint" = "cloudflare" }
+  }
+  "qa-www-afd" = {
+    profile_key       = "qa-www"
+    type              = "external"
+    target            = "multi-vendor-dev-qa-www.azurefd.net"
+    priority          = 2
+    endpoint_location = "eastus"
+    custom_headers    = { host = "www.qa.aperauch.dev", "X-ATM-Endpoint" = "afd" }
+  }
+  
+  # qa.aperauch.dev (apex) endpoints
+  "qa-apex-cloudflare" = {
+    profile_key       = "qa-apex"
+    type              = "external"
+    target            = "cf-apex.qa.aperauch.dev"
+    priority          = 1
+    endpoint_location = "eastus"
+    custom_headers    = { "X-ATM-Endpoint" = "cloudflare" }
+  }
+  "qa-apex-afd" = {
+    profile_key       = "qa-apex"
+    type              = "external"
+    target            = "multi-vendor-dev-qa-apex.azurefd.net"
+    priority          = 2
+    endpoint_location = "eastus"
+    custom_headers    = { host = "qa.aperauch.dev", "X-ATM-Endpoint" = "afd" }
+  }
+  
+  # api.qa.aperauch.dev endpoints
+  "qa-api-cloudflare" = {
+    profile_key       = "qa-api"
+    type              = "external"
+    target            = "cf-api.qa.aperauch.dev"
+    priority          = 1
+    endpoint_location = "eastus"
+    custom_headers    = { "X-ATM-Endpoint" = "cloudflare" }
+  }
+  "qa-api-afd" = {
+    profile_key       = "qa-api"
+    type              = "external"
+    target            = "multi-vendor-dev-qa-api.azurefd.net"
+    priority          = 2
+    endpoint_location = "eastus"
+    custom_headers    = { host = "api.qa.aperauch.dev", "X-ATM-Endpoint" = "afd" }
+  }
+}
+
+################################################################################
+# Azure Front Door Configuration
+################################################################################
+
+front_door_enabled = true
+
+front_door_profiles = {
+  "main" = {
+    sku_name                 = "Standard_AzureFrontDoor"
+    response_timeout_seconds = 120
+  }
+}
+
+front_door_endpoints = {
+  # Primary zone endpoints
+  "www" = {
+    profile_key = "main"
+    enabled     = true
+  }
+  "apex" = {
+    profile_key = "main"
+    enabled     = true
+  }
+  "api" = {
+    profile_key = "main"
+    enabled     = true
+  }
+  # Secondary zone (qa) endpoints
+  "qa-www" = {
+    profile_key = "main"
+    enabled     = true
+  }
+  "qa-apex" = {
+    profile_key = "main"
+    enabled     = true
+  }
+  "qa-api" = {
+    profile_key = "main"
+    enabled     = true
+  }
+}
+
+front_door_origin_groups = {
+  "default" = {
+    profile_key                                       = "main"
+    session_affinity_enabled                          = false
+    restore_traffic_time_to_healed_or_new_endpoint    = 10
+    health_probe_interval_in_seconds                  = 30
+    health_probe_path                                 = "/health"
+    health_probe_protocol                             = "Https"
+    health_probe_request_type                         = "HEAD"
+    load_balancing_additional_latency_in_milliseconds = 50
+    load_balancing_sample_size                        = 4
+    load_balancing_successful_samples_required        = 3
+  }
+}
+
+front_door_origins = {
+  "origin1" = {
+    origin_group_key               = "default"
+    host_name                      = "afd-origin.aperauch.dev"
+    certificate_name_check_enabled = false
+    enabled                        = true
+    http_port                      = 80
+    https_port                     = 443
+    priority                       = 1
+    weight                         = 1000
+  }
+}
+
+front_door_routes = {
+  # Primary zone routes
+  "www" = {
+    endpoint_key                        = "www"
+    origin_group_key                    = "default"
+    origin_keys                         = ["origin1"]
+    custom_domain_keys                  = ["www.aperauch.dev"]
+    patterns_to_match                   = ["/*"]
+    supported_protocols                 = ["Http", "Https"]
+    forwarding_protocol                 = "HttpsOnly"
+    https_redirect_enabled              = true
+    link_to_default_domain              = true
+    cache_enabled                       = true
+    cache_query_string_caching_behavior = "UseQueryString"
+    cache_compression_enabled           = true
+  }
+  "apex" = {
+    endpoint_key                        = "apex"
+    origin_group_key                    = "default"
+    origin_keys                         = ["origin1"]
+    custom_domain_keys                  = ["aperauch.dev"]
+    patterns_to_match                   = ["/*"]
+    supported_protocols                 = ["Http", "Https"]
+    forwarding_protocol                 = "HttpsOnly"
+    https_redirect_enabled              = true
+    link_to_default_domain              = true
+    cache_enabled                       = true
+    cache_query_string_caching_behavior = "UseQueryString"
+    cache_compression_enabled           = true
+  }
+  "api" = {
+    endpoint_key                        = "api"
+    origin_group_key                    = "default"
+    origin_keys                         = ["origin1"]
+    custom_domain_keys                  = ["api.aperauch.dev"]
+    patterns_to_match                   = ["/*"]
+    supported_protocols                 = ["Http", "Https"]
+    forwarding_protocol                 = "HttpsOnly"
+    https_redirect_enabled              = true
+    link_to_default_domain              = true
+    cache_enabled                       = false
+    cache_query_string_caching_behavior = "UseQueryString"
+    cache_compression_enabled           = false
+  }
+  # Secondary zone (qa) routes
+  "qa-www" = {
+    endpoint_key                        = "qa-www"
+    origin_group_key                    = "default"
+    origin_keys                         = ["origin1"]
+    custom_domain_keys                  = ["www.qa.aperauch.dev"]
+    patterns_to_match                   = ["/*"]
+    supported_protocols                 = ["Http", "Https"]
+    forwarding_protocol                 = "HttpsOnly"
+    https_redirect_enabled              = true
+    link_to_default_domain              = true
+    cache_enabled                       = true
+    cache_query_string_caching_behavior = "UseQueryString"
+    cache_compression_enabled           = true
+  }
+  "qa-apex" = {
+    endpoint_key                        = "qa-apex"
+    origin_group_key                    = "default"
+    origin_keys                         = ["origin1"]
+    custom_domain_keys                  = ["qa.aperauch.dev"]
+    patterns_to_match                   = ["/*"]
+    supported_protocols                 = ["Http", "Https"]
+    forwarding_protocol                 = "HttpsOnly"
+    https_redirect_enabled              = true
+    link_to_default_domain              = true
+    cache_enabled                       = true
+    cache_query_string_caching_behavior = "UseQueryString"
+    cache_compression_enabled           = true
+  }
+  "qa-api" = {
+    endpoint_key                        = "qa-api"
+    origin_group_key                    = "default"
+    origin_keys                         = ["origin1"]
+    custom_domain_keys                  = ["api.qa.aperauch.dev"]
+    patterns_to_match                   = ["/*"]
+    supported_protocols                 = ["Http", "Https"]
+    forwarding_protocol                 = "HttpsOnly"
+    https_redirect_enabled              = true
+    link_to_default_domain              = true
+    cache_enabled                       = false
+    cache_query_string_caching_behavior = "UseQueryString"
+    cache_compression_enabled           = false
+  }
+}
+
+################################################################################
+# Azure Front Door Custom Domains
+# Required for multi-CDN failover - AFD needs SSL certs for public hostnames
+################################################################################
+
+front_door_custom_domains = {
+  # Primary zone custom domains
+  "www.aperauch.dev" = {
+    profile_key = "main"
+    host_name   = "www.aperauch.dev"
+    route_key   = "www"
+  }
+  "aperauch.dev" = {
+    profile_key = "main"
+    host_name   = "aperauch.dev"
+    route_key   = "apex"
+  }
+  "api.aperauch.dev" = {
+    profile_key = "main"
+    host_name   = "api.aperauch.dev"
+    route_key   = "api"
+  }
+  # Secondary zone custom domains
+  "www.qa.aperauch.dev" = {
+    profile_key = "main"
+    host_name   = "www.qa.aperauch.dev"
+    route_key   = "qa-www"
+  }
+  "qa.aperauch.dev" = {
+    profile_key = "main"
+    host_name   = "qa.aperauch.dev"
+    route_key   = "qa-apex"
+  }
+  "api.qa.aperauch.dev" = {
+    profile_key = "main"
+    host_name   = "api.qa.aperauch.dev"
+    route_key   = "qa-api"
+  }
+}
+
+################################################################################
+# SSL for SaaS - Custom Hostnames
+# Maps public hostnames (DNS-only, pointing to ATM) to proxied fallback origins
+# This enables multi-CDN architecture where ATM steers to Cloudflare or AFD
+################################################################################
+
+custom_hostnames = {
+  # ==========================================================================
+  # PRIMARY ZONE: aperauch.dev
+  # ==========================================================================
+  
+  # www.aperauch.dev - maps to cf-www.aperauch.dev (proxied)
+  "www-primary" = {
+    zone_key        = "primary"
+    hostname        = "www.aperauch.dev"
+    fallback_origin = "cf-www.aperauch.dev"
+    ssl_method      = "txt"
+    min_tls_version = "1.2"
+  }
+  
+  # NOTE: aperauch.dev (apex) cannot be a custom hostname - it matches the zone name
+  # Use the proxied cf-apex.aperauch.dev DNS record instead
+  
+  # api.aperauch.dev - maps to cf-api.aperauch.dev (proxied)
+  "api-primary" = {
+    zone_key        = "primary"
+    hostname        = "api.aperauch.dev"
+    fallback_origin = "cf-api.aperauch.dev"
+    ssl_method      = "txt"
+    min_tls_version = "1.2"
+  }
+  
+  # ==========================================================================
+  # SECONDARY ZONE: qa.aperauch.dev
+  # ==========================================================================
+  
+  # www.qa.aperauch.dev - maps to cf-www.qa.aperauch.dev (proxied)
+  "www-secondary" = {
+    zone_key        = "secondary"
+    hostname        = "www.qa.aperauch.dev"
+    fallback_origin = "cf-www.qa.aperauch.dev"
+    ssl_method      = "txt"
+    min_tls_version = "1.2"
+  }
+  
+  # NOTE: qa.aperauch.dev (apex) cannot be a custom hostname - it matches the zone name
+  # Use the proxied cf-apex.qa.aperauch.dev DNS record instead
+  
+  # api.qa.aperauch.dev - maps to cf-api.qa.aperauch.dev (proxied)
+  "api-secondary" = {
+    zone_key        = "secondary"
+    hostname        = "api.qa.aperauch.dev"
+    fallback_origin = "cf-api.qa.aperauch.dev"
+    ssl_method      = "txt"
+    min_tls_version = "1.2"
+  }
+}
+
+################################################################################
+# Cloudflare WAF Managed Rulesets
+# Cloudflare Managed Ruleset: efb7b8c949ac4650a09736fc376e9aee
+# OWASP Core Ruleset: 4814384a9e5d4991b9815dcfc25d2f1f
+################################################################################
+
+################################################################################
+# Custom WAF Rules (Example)
+# Block requests with specific patterns
+################################################################################
+
+waf_custom_rules = {
+  "block-wp-admin-primary" = {
+    zone_key    = "primary"
+    description = "Block WordPress admin access"
+    expression  = "(http.request.uri.path contains \"/wp-admin\" or http.request.uri.path contains \"/wp-login\")"
+    action      = "block"
+    enabled     = true
+  }
+  "block-wp-admin-secondary" = {
+    zone_key    = "secondary"
+    description = "Block WordPress admin access"
+    expression  = "(http.request.uri.path contains \"/wp-admin\" or http.request.uri.path contains \"/wp-login\")"
+    action      = "block"
+    enabled     = true
+  }
+}
+
+################################################################################
+# Rate Limiting Rules (Example)
+# Protect against brute force and DDoS
+################################################################################
+
+rate_limiting_rules = {
+  "api-rate-limit-primary" = {
+    zone_key            = "primary"
+    description         = "Rate limit API requests to 100 req/min per IP"
+    expression          = "(http.request.uri.path contains \"/api/\")"
+    action              = "block"
+    enabled             = true
+    characteristics     = ["cf.colo.id", "ip.src"]
+    period              = 60
+    requests_per_period = 100
+    mitigation_timeout  = 60
+  }
+  "api-rate-limit-secondary" = {
+    zone_key            = "secondary"
+    description         = "Rate limit API requests to 100 req/min per IP"
+    expression          = "(http.request.uri.path contains \"/api/\")"
+    action              = "block"
+    enabled             = true
+    characteristics     = ["cf.colo.id", "ip.src"]
+    period              = 60
+    requests_per_period = 100
+    mitigation_timeout  = 60
+  }
+}
+
+# WAF Managed Rulesets - Both zones (Enterprise)
+waf_managed_rulesets = {
+  "primary" = {
+    zone_key = "primary"
+    rulesets = [
+      {
+        id      = "efb7b8c949ac4650a09736fc376e9aee"
+        enabled = true
+      },
+      {
+        id      = "4814384a9e5d4991b9815dcfc25d2f1f"
+        enabled = true
+      }
+    ]
+  }
+  "secondary" = {
+    zone_key = "secondary"
+    rulesets = [
+      {
+        id      = "efb7b8c949ac4650a09736fc376e9aee"
+        enabled = true
+      },
+      {
+        id      = "4814384a9e5d4991b9815dcfc25d2f1f"
+        enabled = true
+      }
+    ]
+  }
+}
+
+################################################################################
+# Cache Rules (Example)
+# Configure edge and browser caching for static assets
+################################################################################
+
+cache_rules = {
+  "cache-static-assets-primary" = {
+    zone_key    = "primary"
+    expression  = "(http.request.uri.path.extension in {\"css\" \"js\" \"jpg\" \"jpeg\" \"png\" \"gif\" \"svg\" \"woff\" \"woff2\"})"
+    description = "Cache static assets for 1 day at edge, 4 hours in browser"
+    action = {
+      edge_ttl = {
+        mode    = "override_origin"
+        default = 86400
+      }
+      browser_ttl = {
+        mode    = "override_origin"
+        default = 14400
+      }
+    }
+  }
+  "cache-static-assets-secondary" = {
+    zone_key    = "secondary"
+    expression  = "(http.request.uri.path.extension in {\"css\" \"js\" \"jpg\" \"jpeg\" \"png\" \"gif\" \"svg\" \"woff\" \"woff2\"})"
+    description = "Cache static assets for 1 day at edge, 4 hours in browser"
+    action = {
+      edge_ttl = {
+        mode    = "override_origin"
+        default = 86400
+      }
+      browser_ttl = {
+        mode    = "override_origin"
+        default = 14400
+      }
+    }
+  }
+}
+
+################################################################################
+# Redirect Rules (Example)
+# Requires "Dynamic URL Redirects Write" API token permission
+################################################################################
+
+redirect_rules = {
+  "redirect-old-blog-primary" = {
+    zone_key              = "primary"
+    expression            = "(starts_with(http.request.uri.path, \"/old-blog/\"))"
+    description           = "Redirect old blog URLs to new blog section"
+    target_url_type       = "dynamic"
+    target_url            = "concat(\"https://\", http.host, \"/blog\", substring(http.request.uri.path, 9))"
+    status_code           = 301
+    preserve_query_string = true
+  }
+  "redirect-old-blog-secondary" = {
+    zone_key              = "secondary"
+    expression            = "(starts_with(http.request.uri.path, \"/old-blog/\"))"
+    description           = "Redirect old blog URLs to new blog section"
+    target_url_type       = "dynamic"
+    target_url            = "concat(\"https://\", http.host, \"/blog\", substring(http.request.uri.path, 9))"
+    status_code           = 301
+    preserve_query_string = true
+  }
+}
