@@ -26,9 +26,10 @@ enable_split_delegation = true
 # 2. API token with SSL and Certificates Write permission
 enable_advanced_certificates = true
 
-# SSL for SaaS enables multi-CDN architecture with ATM steering
-# Custom hostnames allow Cloudflare to accept traffic for DNS-only hostnames
-enable_ssl_for_saas = true
+# Origin Rules enable multi-CDN architecture with ATM/CF LB steering
+# Rewrites Host header and DNS resolution for traffic routed via ATM/CF LB
+# No paid add-on required (replaces SSL for SaaS Custom Hostnames)
+enable_origin_rules = true
 
 tags = {
   Owner       = "Platform-Team"
@@ -763,60 +764,50 @@ front_door_custom_domains = {
 }
 
 ################################################################################
-# SSL for SaaS - Custom Hostnames
-# Maps public hostnames (DNS-only, pointing to ATM) to proxied fallback origins
-# This enables multi-CDN architecture where ATM steers to Cloudflare or AFD
+# Origin Rules - Host Header Mapping for Multi-CDN Architecture
+# Rewrites DNS resolution and Host header for traffic routed via ATM/CF LB
+# to proxied Cloudflare entry points. No paid add-on required.
 ################################################################################
 
-custom_hostnames = {
+origin_rules = {
   # ==========================================================================
   # PRIMARY ZONE: aperauch.dev
   # ==========================================================================
   
-  # www.aperauch.dev - maps to cf-www.aperauch.dev (proxied)
+  # www.aperauch.dev -> cf-www.aperauch.dev (proxied entry point)
   "www-primary" = {
     zone_key        = "primary"
-    hostname        = "www.aperauch.dev"
-    fallback_origin = "cf-www.aperauch.dev"
-    ssl_method      = "txt"
-    min_tls_version = "1.2"
+    public_hostname = "www.aperauch.dev"
+    origin_hostname = "cf-www.aperauch.dev"
+    description     = "Rewrite www to cf-www for ATM/CF LB routed traffic"
   }
   
-  # NOTE: aperauch.dev (apex) cannot be a custom hostname - it matches the zone name
-  # Use the proxied cf-apex.aperauch.dev DNS record instead
-  
-  # api.aperauch.dev - maps to cf-api.aperauch.dev (proxied)
+  # api.aperauch.dev -> cf-api.aperauch.dev (proxied entry point)
   "api-primary" = {
     zone_key        = "primary"
-    hostname        = "api.aperauch.dev"
-    fallback_origin = "cf-api.aperauch.dev"
-    ssl_method      = "txt"
-    min_tls_version = "1.2"
+    public_hostname = "api.aperauch.dev"
+    origin_hostname = "cf-api.aperauch.dev"
+    description     = "Rewrite api to cf-api for ATM/CF LB routed traffic"
   }
   
   # ==========================================================================
   # SECONDARY ZONE: qa.aperauch.dev
   # ==========================================================================
   
-  # www.qa.aperauch.dev - maps to cf-www.qa.aperauch.dev (proxied)
+  # www.qa.aperauch.dev -> cf-www.qa.aperauch.dev (proxied entry point)
   "www-secondary" = {
     zone_key        = "secondary"
-    hostname        = "www.qa.aperauch.dev"
-    fallback_origin = "cf-www.qa.aperauch.dev"
-    ssl_method      = "txt"
-    min_tls_version = "1.2"
+    public_hostname = "www.qa.aperauch.dev"
+    origin_hostname = "cf-www.qa.aperauch.dev"
+    description     = "Rewrite www to cf-www for ATM/CF LB routed traffic"
   }
   
-  # NOTE: qa.aperauch.dev (apex) cannot be a custom hostname - it matches the zone name
-  # Use the proxied cf-apex.qa.aperauch.dev DNS record instead
-  
-  # api.qa.aperauch.dev - maps to cf-api.qa.aperauch.dev (proxied)
+  # api.qa.aperauch.dev -> cf-api.qa.aperauch.dev (proxied entry point)
   "api-secondary" = {
     zone_key        = "secondary"
-    hostname        = "api.qa.aperauch.dev"
-    fallback_origin = "cf-api.qa.aperauch.dev"
-    ssl_method      = "txt"
-    min_tls_version = "1.2"
+    public_hostname = "api.qa.aperauch.dev"
+    origin_hostname = "cf-api.qa.aperauch.dev"
+    description     = "Rewrite api to cf-api for ATM/CF LB routed traffic"
   }
 }
 

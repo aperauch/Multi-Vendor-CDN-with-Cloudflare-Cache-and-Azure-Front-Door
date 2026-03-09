@@ -51,22 +51,20 @@ variable "enable_advanced_certificates" {
   default     = false
 }
 
-variable "enable_ssl_for_saas" {
-  description = "Enable Cloudflare SSL for SaaS custom hostnames for multi-CDN architecture"
+variable "enable_origin_rules" {
+  description = "Enable Cloudflare Origin Rules for host header mapping in multi-CDN architecture (replaces SSL for SaaS Custom Hostnames — no paid add-on required)"
   type        = bool
   default     = false
 }
 
-variable "custom_hostnames" {
-  description = "SSL for SaaS custom hostnames - maps public hostnames to proxied fallback hostnames"
+variable "origin_rules" {
+  description = "Origin Rules for multi-CDN host header mapping — rewrites DNS resolution and Host header for traffic routed via ATM/CF LB to proxied Cloudflare entry points"
   type = map(object({
-    zone_key         = string
-    hostname         = string
-    fallback_origin  = string
-    ssl_method       = optional(string, "txt")
-    ssl_type         = optional(string, "dv")
-    min_tls_version  = optional(string, "1.2")
-    custom_origin_sni = optional(string)
+    zone_key          = string
+    public_hostname   = string
+    origin_hostname   = string
+    description       = optional(string)
+    enabled           = optional(bool, true)
   }))
   default = {}
 }

@@ -18,7 +18,10 @@ This Terraform project manages multi-cloud CDN and DNS infrastructure across Clo
 - **Azure Traffic Manager**: CDN failover routing (Priority-based)
 - **Cloudflare CDN/WAF**: Primary CDN (Priority 1)
 - **Azure Front Door**: Failover CDN (Priority 2)
+- **Cloudflare Origin Rules**: Overwrites DNS resolution and Host header for ATM/CF LB-routed traffic (no paid add-on required)
 - **Terraform**: Single source of truth for all configurations
+
+> **Host Header Mapping:** This project uses **Origin Rules** to overwrite the DNS request resolution and Host header for traffic steered through ATM or CF LB. This ensures Cloudflare correctly routes requests to the origin when the incoming Host header (`www.example.com`) does not match the proxied entry point (`cf-www.example.com`). Alternatively, **Custom Hostnames** (SSL for SaaS) can be used for the same purpose, but this requires the **Cloudflare SSL for SaaS** add-on -- an expensive Enterprise subscription most customers will not have.
 
 ## Split Delegation
 
@@ -42,62 +45,67 @@ The `enable_split_delegation` variable exists in this project but is **disabled 
 - Azure DNS auto-creates NS records at the apex which cannot be replaced
 - Split delegation is architecturally a registrar-level configuration
 
-## Multi-CDN Architecture with SSL for SaaS
+## Multi-CDN Architecture with Origin Rules
 
 ### The Host Header Problem
 
-When using Azure Traffic Manager (ATM) to steer traffic between multiple CDNs, a fundamental problem arises:
+When using Azure Traffic Manager (ATM) or Cloudflare Load Balancer (CF LB) to steer traffic between multiple CDNs, a fundamental problem arises:
 
-1. Public DNS records (e.g., `www.aperauch.dev`) point to ATM via DNS-only CNAMEs
-2. ATM returns the target CDN's hostname (e.g., `cf-www.aperauch.dev` or `*.azurefd.net`)
+1. Public DNS records (e.g., `www.aperauch.dev`) point to the steering layer via DNS-only CNAMEs
+2. The steering layer returns the target CDN's hostname (e.g., `cf-www.aperauch.dev` or `*.azurefd.net`)
 3. **The client's HTTP Host header remains the original hostname** (`www.aperauch.dev`)
-4. The CDN receives traffic for a hostname it doesn't recognize
+4. Cloudflare receives traffic on the proxied entry point but the Host header does not match
 
-For Cloudflare, this causes **Error 1000: DNS points to prohibited IP** because Cloudflare receives traffic for a DNS-only hostname.
+Without a host header mapping mechanism, this results in **redirect loops** or **origin routing errors** because the origin receives an unrecognized Host header.
 
-### Solution: Cloudflare SSL for SaaS
+### Solution: Cloudflare Origin Rules (Recommended)
 
-**SSL for SaaS** allows Cloudflare to accept traffic for custom hostnames (even DNS-only ones) by mapping them to a proxied fallback origin:
+An **Origin Rule** rewrites the DNS resolution and Host header for incoming requests, mapping the public hostname to the proxied Cloudflare entry point. No paid add-ons are required beyond the Cloudflare Enterprise plan.
 
 ```
-Public hostname (DNS-only) → ATM → Cloudflare Edge
-                                   ↓
-                          SSL for SaaS matches hostname
-                                   ↓
-                          Routes to fallback origin → Origin server
+Public hostname (DNS-only) --> ATM/CF LB --> Cloudflare Edge (cf-www proxied IP)
+                                                   |
+                                       Origin Rule matches Host header
+                                                   |
+                                       Rewrites DNS resolution + Host header
+                                                   |
+                                       Routes to origin server correctly
 ```
 
 **Configuration in Terraform:**
 ```hcl
-enable_ssl_for_saas = true
+enable_origin_rules = true
 
-custom_hostnames = {
-  "www.aperauch.dev" = {
-    zone_key            = "primary"
-    hostname            = "www.aperauch.dev"
-    fallback_origin_key = "fallback-primary"
+origin_rules = {
+  "www-primary" = {
+    zone_key        = "primary"
+    public_hostname = "www.aperauch.dev"
+    origin_hostname = "cf-www.aperauch.dev"
+    description     = "Rewrite www to cf-www for ATM/CF LB routed traffic"
   }
 }
 ```
 
 **Requirements:**
-- Cloudflare **SSL for SaaS add-on** (paid feature)
-- Fallback origin: A proxied DNS record (e.g., `fallback.aperauch.dev` → origin IP)
+- Cloudflare Enterprise plan (no additional add-ons)
+- A proxied DNS record for the origin entry point (e.g., `cf-www.aperauch.dev` --> origin IP)
+- ACM or Universal SSL certificate coverage for the public hostname
 - Zone SSL mode set to **Full** (not Flexible)
 
-### SSL for SaaS Caveats
+### Origin Rules vs. SSL for SaaS (Custom Hostnames)
 
-| Caveat | Description |
-|--------|-------------|
-| **Zone name restriction** | Cannot create a custom hostname matching the zone name (e.g., `example.com` hostname on `example.com` zone). Results in **403 Forbidden** due to DNS override restrictions. |
-| **Hostname validation required** | Custom hostnames require ownership validation via TXT, HTTP, or CNAME before traffic is proxied. CNAME validation is simplest but riskiest (traffic may arrive before validation completes). |
-| **Wildcard TLS settings** | Wildcard custom hostnames (`*.example.com`) cannot have customized TLS settings for sub-hostnames. Only the direct hostname gets hostname-specific settings. |
-| **Hostname priority** | Standalone Cloudflare zones take precedence over wildcard custom hostnames. If `sub.example.com` exists as a zone, a `*.example.com` custom hostname won't match it. Use specific hostnames instead. |
-| **Moved status expiry** | Custom hostnames in "Moved" status (e.g., customer changed DNS) are automatically deleted after **7 days**. Send a PATCH request to restart validation. |
-| **CAA records** | CAA records on the custom hostname's domain must permit the certificate authority (Google, Let's Encrypt, or SSL.com). A `caa_error` status indicates misconfigured CAA records. |
-| **Certificate issuance time** | DCV (Domain Control Validation) and certificate issuance can take minutes to hours depending on validation method and CA. |
-| **Older device compatibility** | Let's Encrypt chain changes (Sept 2024) may cause issues with older devices. Consider using Google Trust Services CA for broader compatibility. |
-| **DCV Delegation required** | Cloudflare does **not** auto-create `_acme-challenge` TXT records for custom hostnames, even when authoritative DNS. You must create a CNAME record `_acme-challenge.<hostname>` pointing to `<hostname>.<zone-token>.dcv.cloudflare.com` to enable automated certificate issuance and renewal. |
+This Terraform configuration uses **Origin Rules** instead of SSL for SaaS Custom Hostnames. Origin Rules are recommended because they require no paid add-ons. SSL for SaaS is an expensive Enterprise add-on that most customers will not have.
+
+| Feature | Origin Rules (this config) | Custom Hostnames (alternative) |
+|---------|---------------------------|-------------------------------|
+| **Paid add-on required** | No | Yes (SSL for SaaS) |
+| **TLS certificate handling** | Uses existing ACM/USSL | Provisions its own or uses existing |
+| **DCV validation needed** | No | Only if using CH-issued certs |
+| **Hostname verification** | No | Yes (TXT, HTTP, or CNAME) |
+| **Zone apex restriction** | None | Cannot match the zone name |
+| **Failover behavior** | Identical | Identical |
+
+If the customer already has SSL for SaaS for other purposes (e.g., SaaS platforms), Custom Hostnames can be used as an alternative. See the [Implementation Guide](../Shared/Wiki/Cloudflare-Azure-Multi-Vendor-Implementation-Guide.md) Section 8.2 for details on both approaches.
 
 ### Azure Front Door Requirements
 
