@@ -28,10 +28,11 @@ Terraform/
   terraform.tfvars         # Live variable values (SENSITIVE - never commit)
   terraform.tfvars.example # Example variable values (safe to commit)
   modules/
-    cloudflare-dns/        # Cloudflare zone and DNS record management
-    cloudflare-waf/        # Cloudflare WAF rules (custom, managed, rate limiting)
-    cloudflare-rules/      # Cloudflare cache rules, redirect rules, page rules
-    azure-dns/             # Azure DNS zone and record management
+    cloudflare-dns/           # Cloudflare zone and DNS record management
+    cloudflare-waf/           # Cloudflare WAF rules (custom, managed, rate limiting)
+    cloudflare-rules/         # Cloudflare cache rules, redirect rules, page rules
+    cloudflare-origin-rules/  # Cloudflare Origin Rules for host header mapping (multi-CDN)
+    azure-dns/                # Azure DNS zone and record management
     azure-front-door/      # Azure Front Door profiles, endpoints, origins, routes, custom domains
     azure-traffic-manager/ # Azure Traffic Manager profiles and endpoints
 ```

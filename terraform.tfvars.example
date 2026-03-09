@@ -621,6 +621,10 @@ front_door_origin_groups = {
   }
 }
 
+# origin_host_header is intentionally omitted so AFD passes through the
+# client's original Host header (e.g., www.aperauch.dev, api.aperauch.dev)
+# to the origin server. This ensures per-route correct Host headers without
+# needing separate origins or rule sets.
 front_door_origins = {
   "origin1" = {
     origin_group_key               = "default"

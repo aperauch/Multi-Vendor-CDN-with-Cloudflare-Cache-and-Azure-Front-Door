@@ -69,7 +69,7 @@ resource "azurerm_cdn_frontdoor_origin" "origins" {
   host_name                      = each.value.host_name
   http_port                      = each.value.http_port
   https_port                     = each.value.https_port
-  origin_host_header             = each.value.origin_host_header != null ? each.value.origin_host_header : each.value.host_name
+  origin_host_header             = each.value.origin_host_header
   priority                       = each.value.priority
   weight                         = each.value.weight
 }
